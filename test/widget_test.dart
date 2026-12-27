@@ -122,4 +122,24 @@ void main() {
     expect(find.text('Send to Shared Widget'), findsOneWidget);
     expect(find.text('Orange you glad we met? 🍊'), findsWidgets);
   });
+
+  testWidgets('Tapping a cat mood chip immediately updates the preview card',
+      (tester) async {
+    await tester.pumpWidget(
+      const OrangeCatNotesApp(supabaseReady: false),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Initially orange mood badge (preview + chip = 2 matches for Orange)
+    expect(find.text('💖 Love'), findsOneWidget);
+
+    await tester.tap(find.text('💖 Love'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Now both the preview badge and the chip show 💖 Love
+    expect(find.text('💖 Love'), findsNWidgets(2));
+    expect(find.text('Previewing draft'), findsOneWidget);
+  });
 }

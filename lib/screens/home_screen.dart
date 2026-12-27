@@ -166,6 +166,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _syncError = null;
         if (latest != null) {
           _liveNote = latest;
+          if (_noteController.text.trim().isEmpty) {
+            _selectedMood = latest.mood;
+          }
         }
       });
       if (latest != null) {
@@ -186,6 +189,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _syncError = null;
           if (incoming != null) {
             _liveNote = incoming;
+            if (_noteController.text.trim().isEmpty) {
+              _selectedMood = incoming.mood;
+            }
           }
         });
         if (incoming != null) {
@@ -256,14 +262,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
 
-    final text = _noteController.text.trim();
-    if (text.isEmpty) {
-      _showSnack('Write a sweet little note first 💌');
+    final typedText = _noteController.text.trim();
+    final moodChanged = _selectedMood != _liveNote.mood;
+    if (typedText.isEmpty && !moodChanged) {
+      _showSnack('Write a sweet note or pick a new mood 💌');
       return;
     }
 
     final outgoing = LoveNote(
-      note: text,
+      note: typedText.isNotEmpty ? typedText : _liveNote.note,
       sender: config.nickname,
       mood: _selectedMood,
       updatedAt: DateTime.now(),
@@ -336,13 +343,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final draftText = _noteController.text.trim();
     final isPreviewingDraft = draftText.isNotEmpty;
+    final isPreviewingMood =
+        !isPreviewingDraft && _selectedMood != _liveNote.mood;
     final previewNote = isPreviewingDraft
         ? LoveNote(
             note: draftText,
             sender: _config?.nickname ?? 'You',
             mood: _selectedMood,
           )
-        : _liveNote;
+        : _liveNote.copyWith(mood: _selectedMood);
 
     return Scaffold(
       appBar: AppBar(
@@ -449,7 +458,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       note: previewNote,
                       isLiveSynced: _isConnected,
                       isPaired: _config != null,
-                      isPreviewingDraft: isPreviewingDraft,
+                      isPreviewingDraft: isPreviewingDraft || isPreviewingMood,
                     ),
                     const SizedBox(height: 8),
                     Wrap(
