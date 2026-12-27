@@ -1,26 +1,33 @@
-import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'config/supabase_config.dart';
 import 'screens/home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  var firebaseReady = false;
-  String? firebaseError;
-  try {
-    await Firebase.initializeApp();
-    firebaseReady = true;
-  } catch (error) {
-    firebaseError =
-        'Waiting for Firebase config (google-services.json) to sync between phones.';
-    debugPrint('Firebase init error: $error');
+  var supabaseReady = false;
+  String? supabaseError;
+  if (!SupabaseConfig.isConfigured) {
+    supabaseError = 'Supabase is not configured yet.';
+  } else {
+    try {
+      await Supabase.initialize(
+        url: SupabaseConfig.url,
+        publishableKey: SupabaseConfig.publishableKey,
+      );
+      supabaseReady = true;
+    } catch (error) {
+      supabaseError = 'Could not connect to live sync yet. Pull to retry.';
+      debugPrint('Supabase init error: $error');
+    }
   }
 
   runApp(
     OrangeCatNotesApp(
-      firebaseReady: firebaseReady,
-      firebaseError: firebaseError,
+      supabaseReady: supabaseReady,
+      supabaseError: supabaseError,
     ),
   );
 }
@@ -28,12 +35,12 @@ Future<void> main() async {
 class OrangeCatNotesApp extends StatelessWidget {
   const OrangeCatNotesApp({
     super.key,
-    required this.firebaseReady,
-    this.firebaseError,
+    required this.supabaseReady,
+    this.supabaseError,
   });
 
-  final bool firebaseReady;
-  final String? firebaseError;
+  final bool supabaseReady;
+  final String? supabaseError;
 
   static const Color creamBackground = Color(0xFFFFF6EC);
   static const Color tangerineAccent = Color(0xFFFF8C42);
@@ -71,8 +78,8 @@ class OrangeCatNotesApp extends StatelessWidget {
         ),
       ),
       home: HomeScreen(
-        firebaseReady: firebaseReady,
-        firebaseError: firebaseError,
+        supabaseReady: supabaseReady,
+        supabaseError: supabaseError,
       ),
     );
   }

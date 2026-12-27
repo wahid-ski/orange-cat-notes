@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../services/note_sync_service.dart';
 import '../services/storage_service.dart';
 
 Future<CoupleConfig?> showCouplePairingDialog(
@@ -34,10 +35,20 @@ class _CouplePairingDialog extends StatefulWidget {
 
 class _CouplePairingDialogState extends State<_CouplePairingDialog> {
   final _formKey = GlobalKey<FormState>();
+  final _syncService = NoteSyncService();
   late final TextEditingController _nicknameController;
   late final TextEditingController _codeController;
 
-  static const _codeWords = ['ORANGE', 'PEACH', 'CITRUS', 'HONEY', 'PURR', 'MEOW'];
+  static const _codeWords = [
+    'ORANGE',
+    'PEACH',
+    'CITRUS',
+    'HONEY',
+    'PURR',
+    'MEOW',
+    'CUDDLE',
+    'SWEET',
+  ];
 
   @override
   void initState() {
@@ -64,6 +75,18 @@ class _CouplePairingDialogState extends State<_CouplePairingDialog> {
     setState(() {
       _codeController.text = '$word-$num';
     });
+  }
+
+  Future<void> _shareCode() async {
+    final code = StorageService.normalizeCode(_codeController.text);
+    final nick = _nicknameController.text.trim();
+    if (code.length < StorageService.minCodeLength) {
+      _generateCode();
+    }
+    await _syncService.shareCoupleInvite(
+      coupleCode: StorageService.normalizeCode(_codeController.text),
+      nickname: nick.isEmpty ? 'Me' : nick,
+    );
   }
 
   void _submit() {
@@ -114,7 +137,7 @@ class _CouplePairingDialogState extends State<_CouplePairingDialog> {
               TextFormField(
                 controller: _nicknameController,
                 textCapitalization: TextCapitalization.words,
-                maxLength: 18,
+                maxLength: StorageService.maxNicknameLength,
                 decoration: InputDecoration(
                   labelText: 'Your nickname',
                   hintText: 'e.g. Alex or Maya',
@@ -137,15 +160,25 @@ class _CouplePairingDialogState extends State<_CouplePairingDialog> {
               TextFormField(
                 controller: _codeController,
                 textCapitalization: TextCapitalization.characters,
-                maxLength: 20,
+                maxLength: StorageService.maxCodeLength,
                 decoration: InputDecoration(
                   labelText: 'Secret couple code',
                   hintText: 'e.g. ORANGE-420',
                   prefixIcon: const Icon(Icons.key_rounded),
-                  suffixIcon: IconButton(
-                    tooltip: 'Generate cute code',
-                    onPressed: _generateCode,
-                    icon: const Icon(Icons.auto_awesome_rounded),
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Generate cute code',
+                        onPressed: _generateCode,
+                        icon: const Icon(Icons.auto_awesome_rounded),
+                      ),
+                      IconButton(
+                        tooltip: 'Share code via WhatsApp',
+                        onPressed: _shareCode,
+                        icon: const Icon(Icons.share_rounded),
+                      ),
+                    ],
                   ),
                   filled: true,
                   fillColor: Colors.white,
@@ -156,7 +189,7 @@ class _CouplePairingDialogState extends State<_CouplePairingDialog> {
                 ),
                 validator: (val) {
                   final normalized = StorageService.normalizeCode(val ?? '');
-                  if (normalized.length < 3) {
+                  if (normalized.length < StorageService.minCodeLength) {
                     return 'Use at least 3 letters/numbers';
                   }
                   return null;

@@ -8,15 +8,38 @@ class WidgetPreviewCard extends StatelessWidget {
     super.key,
     required this.note,
     required this.isLiveSynced,
+    this.isPaired = true,
     this.isPreviewingDraft = false,
   });
 
   final LoveNote note;
   final bool isLiveSynced;
+  final bool isPaired;
   final bool isPreviewingDraft;
 
   @override
   Widget build(BuildContext context) {
+    final relativeTime = note.formatRelativeTime();
+    final senderText = relativeTime.isEmpty || isPreviewingDraft
+        ? 'From ${note.sender}'
+        : 'From ${note.sender} · $relativeTime';
+
+    final statusColor = isPreviewingDraft
+        ? const Color(0xFFFF8C42)
+        : isLiveSynced
+            ? const Color(0xFF3E9C48)
+            : isPaired
+                ? const Color(0xFFE09A2E)
+                : const Color(0xFFB58A6E);
+
+    final statusLabel = isPreviewingDraft
+        ? 'Previewing draft'
+        : isLiveSynced
+            ? 'Live & synced'
+            : isPaired
+                ? 'Connecting...'
+                : 'Waiting to pair';
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
@@ -51,31 +74,24 @@ class WidgetPreviewCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.72),
+                  color: Colors.white.withValues(alpha: 0.78),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 280),
                       width: 7,
                       height: 7,
                       decoration: BoxDecoration(
-                        color: isPreviewingDraft
-                            ? const Color(0xFFFF8C42)
-                            : isLiveSynced
-                                ? const Color(0xFF4CAF50)
-                                : const Color(0xFFB58A6E),
+                        color: statusColor,
                         shape: BoxShape.circle,
                       ),
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      isPreviewingDraft
-                          ? 'Previewing draft'
-                          : isLiveSynced
-                              ? 'Live on home widget'
-                              : 'Waiting to pair',
+                      statusLabel,
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -86,10 +102,11 @@ class WidgetPreviewCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              Container(
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 260),
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: note.mood.softBg.withValues(alpha: 0.92),
+                  color: note.mood.softBg.withValues(alpha: 0.94),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -125,16 +142,35 @@ class WidgetPreviewCard extends StatelessWidget {
               ],
             ),
             child: Center(
-              child: Text(
-                note.note,
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 16,
-                  height: 1.3,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF4A2C1D),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 280),
+                transitionBuilder: (child, animation) {
+                  return FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.14),
+                        end: Offset.zero,
+                      ).animate(CurvedAnimation(
+                        parent: animation,
+                        curve: Curves.easeOutCubic,
+                      )),
+                      child: child,
+                    ),
+                  );
+                },
+                child: Text(
+                  note.note,
+                  key: ValueKey<String>('${note.note}|${note.sender}'),
+                  textAlign: TextAlign.center,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.3,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF4A2C1D),
+                  ),
                 ),
               ),
             ),
@@ -145,19 +181,37 @@ class WidgetPreviewCard extends StatelessWidget {
             painter: _BubblePointerPainter(),
           ),
           const SizedBox(height: 2),
-          PixelCatAnimator(
-            mood: note.mood,
-            size: 158,
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            transitionBuilder: (child, animation) {
+              return FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.9, end: 1.0).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutBack,
+                    ),
+                  ),
+                  child: child,
+                ),
+              );
+            },
+            child: PixelCatAnimator(
+              key: ValueKey<String>(note.mood.id),
+              mood: note.mood,
+              size: 158,
+            ),
           ),
           const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.58),
+              color: Colors.white.withValues(alpha: 0.65),
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
-              'From ${note.sender}',
+              senderText,
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
@@ -187,7 +241,7 @@ class _BubblePointerPainter extends CustomPainter {
 
     canvas.drawPath(path, fill);
     canvas.drawLine(
-      Offset(0, 0),
+      const Offset(0, 0),
       Offset(size.width / 2, size.height),
       stroke,
     );

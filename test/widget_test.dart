@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:orange_cat_widget/main.dart';
 import 'package:orange_cat_widget/models/cat_mood.dart';
 import 'package:orange_cat_widget/models/love_note.dart';
@@ -39,37 +40,85 @@ void main() {
     expect(CatMood.fromId('unknown'), CatMood.love);
   });
 
-  test('LoveNote.fromMap parses fields with cozy defaults', () {
+  test('LoveNote.fromMap parses Supabase updated_at and defaults safely', () {
     final note = LoveNote.fromMap({
       'note': 'Orange you glad we met? 🍊',
       'sender': 'Alex',
       'mood': 'orange',
+      'updated_at': '2026-12-27T03:00:00Z',
     });
     expect(note.note, 'Orange you glad we met? 🍊');
     expect(note.sender, 'Alex');
     expect(note.mood, CatMood.orange);
+    expect(note.updatedAt, isNotNull);
+
+    final row = note.toSupabaseMap('ORANGE-123');
+    expect(row['code'], 'ORANGE-123');
+    expect(row['note'], 'Orange you glad we met? 🍊');
+    expect(row['sender'], 'Alex');
+    expect(row['mood'], 'orange');
+    expect(row['updated_at'], isA<String>());
 
     final fallback = LoveNote.fromMap({});
     expect(fallback.note, LoveNote.placeholder.note);
     expect(fallback.sender, LoveNote.placeholder.sender);
   });
 
-  test('StorageService normalizes couple code cleanly', () {
-    expect(StorageService.normalizeCode('  orange 42!  '), 'ORANGE42');
-    expect(StorageService.normalizeCode('peach-77'), 'PEACH-77');
+  test('LoveNote.formatRelativeTime formats cleanly', () {
+    final now = DateTime.utc(2026, 12, 27, 4, 0);
+    expect(
+      LoveNote(
+        note: 'hi',
+        sender: 'A',
+        mood: CatMood.love,
+        updatedAt: now.subtract(const Duration(seconds: 20)),
+      ).formatRelativeTime(now: now),
+      'just now',
+    );
+    expect(
+      LoveNote(
+        note: 'hi',
+        sender: 'A',
+        mood: CatMood.love,
+        updatedAt: now.subtract(const Duration(minutes: 5)),
+      ).formatRelativeTime(now: now),
+      '5m ago',
+    );
+    expect(
+      LoveNote(
+        note: 'hi',
+        sender: 'A',
+        mood: CatMood.love,
+        updatedAt: now.subtract(const Duration(hours: 3)),
+      ).formatRelativeTime(now: now),
+      '3h ago',
+    );
   });
 
-  testWidgets('Orange Cat Notes renders preview, mood chips, and presets',
+  test('StorageService normalizes and clamps couple code cleanly', () {
+    expect(StorageService.normalizeCode('  orange 42!  '), 'ORANGE42');
+    expect(StorageService.normalizeCode('peach-77'), 'PEACH-77');
+    expect(
+      StorageService.normalizeCode('A' * 30).length,
+      StorageService.maxCodeLength,
+    );
+  });
+
+  testWidgets('Orange Cat Notes renders preview, share action, and presets',
       (tester) async {
     await tester.pumpWidget(
-      const OrangeCatNotesApp(firebaseReady: false),
+      const OrangeCatNotesApp(supabaseReady: false),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Orange Cat Notes'), findsOneWidget);
     expect(find.text('ORANGE-123'), findsOneWidget);
+    expect(find.text('Share code (WhatsApp)'), findsOneWidget);
     expect(find.text('Pick a Cat Mood'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -350));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Send to Shared Widget'), findsOneWidget);
     expect(find.text('Orange you glad we met? 🍊'), findsWidgets);
   });

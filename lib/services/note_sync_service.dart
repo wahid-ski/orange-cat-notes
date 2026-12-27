@@ -1,51 +1,75 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/love_note.dart';
 
 class NoteSyncService {
-  NoteSyncService({FirebaseFirestore? firestore})
-      : _firestoreOverride = firestore;
+  NoteSyncService({SupabaseClient? client}) : _clientOverride = client;
 
   static const String androidWidgetProviderName = 'OrangeCatWidgetProvider';
   static const String qualifiedAndroidWidgetProviderName =
       'com.lovecat.app.OrangeCatWidgetProvider';
+  static const String tableName = 'couples';
+  static const MethodChannel _shareChannel =
+      MethodChannel('com.lovecat.app/share');
 
-  final FirebaseFirestore? _firestoreOverride;
+  final SupabaseClient? _clientOverride;
 
-  FirebaseFirestore get _firestore =>
-      _firestoreOverride ?? FirebaseFirestore.instance;
+  SupabaseClient get _client => _clientOverride ?? Supabase.instance.client;
 
-  DocumentReference<Map<String, dynamic>> _coupleDoc(String coupleCode) {
-    return _firestore.collection('couples').doc(coupleCode);
+  Future<LoveNote?> fetchLatestNote(String coupleCode) async {
+    final row = await _client
+        .from(tableName)
+        .select('code, note, sender, mood, updated_at')
+        .eq('code', coupleCode)
+        .maybeSingle();
+
+    if (row == null) return null;
+    return LoveNote.fromMap(row);
   }
 
   Stream<LoveNote?> watchCoupleNote(String coupleCode) {
-    return _coupleDoc(coupleCode).snapshots().map((snapshot) {
-      final data = snapshot.data();
-      if (data == null || data.isEmpty) return null;
-      return LoveNote.fromMap(data);
-    });
+    return _client
+        .from(tableName)
+        .stream(primaryKey: ['code'])
+        .eq('code', coupleCode)
+        .map((rows) {
+          if (rows.isEmpty) return null;
+          return LoveNote.fromMap(rows.first);
+        });
   }
 
   Future<void> sendNote({
     required String coupleCode,
     required LoveNote note,
   }) async {
-    await _coupleDoc(coupleCode).set(
-      note.toFirestoreMap(),
-      SetOptions(merge: true),
-    );
+    await _client
+        .from(tableName)
+        .upsert(note.toSupabaseMap(coupleCode), onConflict: 'code');
   }
 
-  Future<void> pushToHomeWidget(LoveNote loveNote) async {
+  Future<void> pushToHomeWidget(
+    LoveNote loveNote, {
+    String? coupleCode,
+  }) async {
     try {
-      await Future.wait([
+      final writes = <Future<bool?>>[
         HomeWidget.saveWidgetData<String>('note', loveNote.note),
         HomeWidget.saveWidgetData<String>('sender', loveNote.sender),
         HomeWidget.saveWidgetData<String>('mood', loveNote.mood.id),
-      ]);
+        HomeWidget.saveWidgetData<String>(
+          'updated_at',
+          (loveNote.updatedAt ?? DateTime.now()).toUtc().toIso8601String(),
+        ),
+      ];
+      if (coupleCode != null && coupleCode.trim().isNotEmpty) {
+        writes.add(
+          HomeWidget.saveWidgetData<String>('couple_code', coupleCode.trim()),
+        );
+      }
+      await Future.wait(writes);
       await HomeWidget.updateWidget(
         androidName: androidWidgetProviderName,
         qualifiedAndroidName: qualifiedAndroidWidgetProviderName,
@@ -68,5 +92,24 @@ class NoteSyncService {
       androidName: androidWidgetProviderName,
       qualifiedAndroidName: qualifiedAndroidWidgetProviderName,
     );
+  }
+
+  Future<void> shareCoupleInvite({
+    required String coupleCode,
+    required String nickname,
+  }) async {
+    final message =
+        'Join me on Orange Cat Notes! 🍊💖\n'
+        'Install the app, enter your nickname, and use our secret couple code:\n\n'
+        '$coupleCode\n\n'
+        '— $nickname';
+    try {
+      await _shareChannel.invokeMethod<bool>('shareText', {
+        'text': message,
+        'subject': 'Our Orange Cat Notes code: $coupleCode',
+      });
+    } catch (_) {
+      await Clipboard.setData(ClipboardData(text: message));
+    }
   }
 }

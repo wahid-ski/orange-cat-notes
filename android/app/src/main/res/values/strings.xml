@@ -3,4 +3,5 @@
     <string name="app_name">Orange Cat Notes</string>
     <string name="widget_description">Share cute orange tabby love notes in real time on your home screen.</string>
     <string name="widget_cat_cd">Pixel art orange tabby cat</string>
+    <string name="widget_refresh_cd">Refresh love note</string>
 </resources>
