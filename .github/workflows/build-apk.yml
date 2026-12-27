@@ -54,6 +54,6 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
           else
-            TAG="v1.2.1"
+            TAG="v1.2.2"
           fi
           gh release upload "$TAG" orange-cat-notes-release.apk --clobber
