@@ -13,8 +13,8 @@ import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
 import org.json.JSONArray
 import java.net.HttpURLConnection
-import java.net.URLEncoder
 import java.net.URL
+import java.net.URLEncoder
 
 class OrangeCatWidgetProvider : HomeWidgetProvider() {
 
@@ -23,6 +23,78 @@ class OrangeCatWidgetProvider : HomeWidgetProvider() {
         private const val SUPABASE_URL = "https://wjbwkznrgnnxnjpoklmt.supabase.co"
         private const val SUPABASE_PUBLISHABLE_KEY =
             "sb_publishable_qXgIhPeVEDahsgKwSSpuLQ_JGf82ieK"
+
+        fun refreshAllCached(context: Context) {
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            val component = ComponentName(context, OrangeCatWidgetProvider::class.java)
+            val appWidgetIds = appWidgetManager.getAppWidgetIds(component)
+            if (appWidgetIds.isNotEmpty()) {
+                val widgetData = HomeWidgetPlugin.getData(context)
+                renderWidgets(context, appWidgetManager, appWidgetIds, widgetData)
+            }
+        }
+
+        private fun renderWidgets(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetIds: IntArray,
+            widgetData: SharedPreferences,
+        ) {
+            val rawNote = widgetData.getString("note", null)?.trim()
+            val note = if (rawNote.isNullOrEmpty()) "Tap to send a love note! 🍊" else rawNote
+
+            val rawSender = widgetData.getString("sender", null)?.trim()
+            val sender = if (rawSender.isNullOrEmpty()) "Orange Cat" else rawSender
+
+            val mood = widgetData.getString("mood", "orange")?.trim()?.lowercase() ?: "orange"
+
+            val openAppIntent = HomeWidgetLaunchIntent.getActivity(
+                context,
+                MainActivity::class.java,
+            )
+
+            val refreshIntent = Intent(context, OrangeCatWidgetProvider::class.java).apply {
+                action = ACTION_REFRESH
+            }
+            val refreshPendingIntent = PendingIntent.getBroadcast(
+                context,
+                1001,
+                refreshIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+            appWidgetIds.forEach { widgetId ->
+                val views = RemoteViews(context.packageName, R.layout.orange_cat_widget).apply {
+                    setOnClickPendingIntent(R.id.widget_root, openAppIntent)
+                    setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPendingIntent)
+                    setTextViewText(R.id.widget_note, note)
+                    setTextViewText(R.id.widget_sender, "From $sender")
+
+                    setViewVisibility(R.id.flipper_love, if (mood == "love") View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.flipper_miss, if (mood == "miss") View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.flipper_hug, if (mood == "hug") View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.flipper_orange, if (mood == "orange") View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.flipper_sleep, if (mood == "sleep") View.VISIBLE else View.GONE)
+                }
+                appWidgetManager.updateAppWidget(widgetId, views)
+            }
+        }
+    }
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        val coupleCode = HomeWidgetPlugin.getData(context)
+            .getString("couple_code", null)
+            ?.trim()
+            .orEmpty()
+        if (coupleCode.length >= 3) {
+            CoupleSyncService.start(context)
+        }
+    }
+
+    override fun onDisabled(context: Context) {
+        CoupleSyncService.stop(context)
+        super.onDisabled(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -35,6 +107,7 @@ class OrangeCatWidgetProvider : HomeWidgetProvider() {
                 renderWidgets(context, appWidgetManager, appWidgetIds, widgetData)
                 fetchLatestFromSupabaseAsync(context, appWidgetManager, appWidgetIds, widgetData)
             }
+            CoupleSyncService.start(context)
             return
         }
         super.onReceive(context, intent)
@@ -48,51 +121,9 @@ class OrangeCatWidgetProvider : HomeWidgetProvider() {
     ) {
         renderWidgets(context, appWidgetManager, appWidgetIds, widgetData)
         fetchLatestFromSupabaseAsync(context, appWidgetManager, appWidgetIds, widgetData)
-    }
-
-    private fun renderWidgets(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        widgetData: SharedPreferences,
-    ) {
-        val rawNote = widgetData.getString("note", null)?.trim()
-        val note = if (rawNote.isNullOrEmpty()) "Tap to send a love note! 🍊" else rawNote
-
-        val rawSender = widgetData.getString("sender", null)?.trim()
-        val sender = if (rawSender.isNullOrEmpty()) "Orange Cat" else rawSender
-
-        val mood = widgetData.getString("mood", "orange")?.trim()?.lowercase() ?: "orange"
-
-        val openAppIntent = HomeWidgetLaunchIntent.getActivity(
-            context,
-            MainActivity::class.java,
-        )
-
-        val refreshIntent = Intent(context, OrangeCatWidgetProvider::class.java).apply {
-            action = ACTION_REFRESH
-        }
-        val refreshPendingIntent = PendingIntent.getBroadcast(
-            context,
-            1001,
-            refreshIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        appWidgetIds.forEach { widgetId ->
-            val views = RemoteViews(context.packageName, R.layout.orange_cat_widget).apply {
-                setOnClickPendingIntent(R.id.widget_root, openAppIntent)
-                setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPendingIntent)
-                setTextViewText(R.id.widget_note, note)
-                setTextViewText(R.id.widget_sender, "From $sender")
-
-                setViewVisibility(R.id.flipper_love, if (mood == "love") View.VISIBLE else View.GONE)
-                setViewVisibility(R.id.flipper_miss, if (mood == "miss") View.VISIBLE else View.GONE)
-                setViewVisibility(R.id.flipper_hug, if (mood == "hug") View.VISIBLE else View.GONE)
-                setViewVisibility(R.id.flipper_orange, if (mood == "orange") View.VISIBLE else View.GONE)
-                setViewVisibility(R.id.flipper_sleep, if (mood == "sleep") View.VISIBLE else View.GONE)
-            }
-            appWidgetManager.updateAppWidget(widgetId, views)
+        val coupleCode = widgetData.getString("couple_code", null)?.trim().orEmpty()
+        if (coupleCode.length >= 3) {
+            CoupleSyncService.start(context)
         }
     }
 

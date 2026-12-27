@@ -105,6 +105,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           coupleCode: config.coupleCode,
         ),
       );
+      unawaited(_syncService.startBackgroundLiveSync());
       _subscribeToCouple(config.coupleCode);
     }
   }
@@ -221,6 +222,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     unawaited(
       _syncService.pushToHomeWidget(_liveNote, coupleCode: result.coupleCode),
     );
+    unawaited(_syncService.startBackgroundLiveSync());
     _subscribeToCouple(result.coupleCode);
     _showSnack('Paired with ${result.coupleCode} as ${result.nickname} 🍊');
   }

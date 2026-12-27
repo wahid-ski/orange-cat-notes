@@ -14,6 +14,8 @@ class NoteSyncService {
   static const String tableName = 'couples';
   static const MethodChannel _shareChannel =
       MethodChannel('com.lovecat.app/share');
+  static const MethodChannel _syncChannel =
+      MethodChannel('com.lovecat.app/sync');
 
   final SupabaseClient? _clientOverride;
 
@@ -110,6 +112,14 @@ class NoteSyncService {
       });
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: message));
+    }
+  }
+
+  Future<void> startBackgroundLiveSync() async {
+    try {
+      await _syncChannel.invokeMethod<bool>('startLiveSync');
+    } catch (error) {
+      debugPrint('Could not start background live sync: $error');
     }
   }
 }
